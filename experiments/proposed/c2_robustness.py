@@ -28,24 +28,28 @@ from fuzzyseg.proposed import it2_epfcm_wli  # noqa: E402
 BEST = json.loads((TABLES / "filter_best_params.json").read_text())
 
 
-def flicm_mugif(x, c):
-    t0 = time.perf_counter(); z = filters.mugif(x, **BEST["mugif"]); tf = time.perf_counter() - t0
-    r = ALGORITHMS["FLICM"](z, c); r.time += tf
-    return r
+def prefiltered(alg):
+    def run(x, c):
+        t0 = time.perf_counter(); z = filters.mugif(x, **BEST["mugif"]); tf = time.perf_counter() - t0
+        r = ALGORITHMS[alg](z, c); r.time += tf
+        return r
+    return run
 
 
 ALGS = {
     "FCM": ALGORITHMS["FCM"], "FLICM": ALGORITHMS["FLICM"], "IT2EPFCM": ALGORITHMS["IT2EPFCM"],
-    "Ours": it2_epfcm_wli, "FLICM+MuGIF": flicm_mugif,
-    "Ours (median)": lambda x, c: it2_epfcm_wli(x, c, filter_name="median", filter_kw=BEST["median"]),
+    "Ours": it2_epfcm_wli,
+    "Ours+ (bilateral)": lambda x, c: it2_epfcm_wli(x, c, filter_name="bilateral", filter_kw=BEST["bilateral"]),
+    "FCM+MuGIF": prefiltered("FCM"), "FLICM+MuGIF": prefiltered("FLICM"),
 }
 LEVELS = [0.0, 0.05, 0.10, 0.15, 0.20, 0.25]
 TYPES = {"gaussian": 0.05, "salt_pepper": 0.20, "speckle": 0.20}
 
 
-def main(n_seeds=3):
+def main(n_seeds=3, part="all"):
     rows = []
-    cases = [("mixed", lv) for lv in LEVELS] + list(TYPES.items())
+    cases = ([("mixed", lv) for lv in LEVELS] if part in ("all", "levels") else []) + \
+            (list(TYPES.items()) if part in ("all", "types") else [])
     for kind, lv in cases:
         for name in ["S1", "S2", "S3"]:
             for seed in range(n_seeds if lv > 0 else 1):
@@ -56,8 +60,15 @@ def main(n_seeds=3):
                     rows.append(dict(noise=kind, level=lv, image=name, seed=seed, algorithm=alg,
                                      time=r.time, **m))
                 print(f"{kind} {lv:.2f} {name} s{seed} done", flush=True)
-        pd.DataFrame(rows).to_csv(TABLES / "c2_raw.csv", index=False)
-    df = pd.DataFrame(rows)
+        pd.DataFrame(rows).to_csv(TABLES / f"c2_raw_{part}.csv", index=False)
+    if part != "all":
+        return
+    summarize_all()
+
+
+def summarize_all():
+    df = pd.concat([pd.read_csv(f) for f in sorted(TABLES.glob("c2_raw_*.csv"))], ignore_index=True)
+    df.to_csv(TABLES / "c2_raw.csv", index=False)
     mix = df[df.noise == "mixed"]
     lvl = mix.groupby(["level", "algorithm"]).SA.agg(["mean", "std"]).unstack()
     lvl.round(4).to_csv(TABLES / "c2_level_summary.csv")
@@ -67,7 +78,7 @@ def main(n_seeds=3):
     # şekil: SA – gürültü seviyesi (görüntüler ve tohumlar üzerinden ortalama ± std)
     fig, ax = plt.subplots(figsize=(6.4, 4.2))
     per = mix.groupby(["level", "algorithm", "seed"]).SA.mean().reset_index()
-    for alg in ALGS:
+    for alg in per.algorithm.unique():
         g = per[per.algorithm == alg].groupby("level").SA
         mu, sd = g.mean(), g.std().fillna(0)
         ax.errorbar(mu.index * 100, mu.values, yerr=sd.values, marker="o", ms=4, capsize=3, label=alg)
@@ -78,4 +89,8 @@ def main(n_seeds=3):
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--part", default="all", choices=["all", "levels", "types", "summary"])
+    a = ap.parse_args()
+    summarize_all() if a.part == "summary" else main(part=a.part)
