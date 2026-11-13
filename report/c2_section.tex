@@ -1,0 +1,22 @@
+Tablo~\ref{tab:c2l} ve Şekil~\ref{fig:rob}, karışık gürültü seviyesine göre SA değişimini göstermektedir.
+
+\textbf{Düşük ve orta gürültü.} Uzamsal bilgi kullanmayan FCM ve IT2EPFCM'in SA değeri \%5 gürültüde bile 0.78'in altına düşmektedir. FLICM \%25'te 0.69'a gerilemektedir. \%10'a kadar Ours+ en iyi yöntemdir (\%10'da 0.993).
+
+\textbf{Yüksek gürültü.} \%15 ve üzerinde Ours+ sert biçimde düşmekte ve tohumlar arası std büyümektedir. Görüntü bazında incelendiğinde düşüşün tamamen S3'ten kaynaklandığı görülmektedir. Gri seviyeleri birbirine yakın (0.35 / 0.65) bu görüntüde iki sınıf birleşmekte ve SA $\approx0.70$'e inmektedir. S1 ve S2'de ise Ours+ her seviyede en iyi ya da en iyiye çok yakındır (ör. S2, \%25: Ours+ 0.961, FCM+MuGIF 0.924, Ours 0.894). Bilateral filtre parametreleri \%10 gürültüde ayarlandığından, daha yüksek gürültüde filtre yetersiz kalmaktadır. Bunun sonucunda yakın gri seviyeler ayrıştırılamamaktadır.
+
+\textbf{En kararlı yöntemler.} Tüm seviyelerde en kararlı yöntemler ön-filtreli klasik yöntemlerdir: FCM+MuGIF \%25'te 0.945, FLICM+MuGIF 0.955. Bu sonuç, B bölümündeki bulguyu güçlendirmektedir.
+
+\textbf{Tekil gürültü türleri.} Tablo~\ref{tab:c2t}'de MuGIF veya bilateral kullanan tüm yöntemler 0.99 üzerindedir. FLICM ise yalnızca tuz-biber gürültüsünde belirgin biçimde zayıflamaktadır (0.904).
+
+\begin{table}[H]\centering\small
+\caption{Katkı C: karışık gürültü seviyesine göre SA (S1--S3 ve 3 tohum ortalaması).}\label{tab:c2l}
+\tbl{c2_levels.tex}
+\end{table}
+\begin{figure}[H]\centering
+\includegraphics[width=0.72\linewidth]{fig_robustness.png}
+\caption{Gürültü seviyesine göre SA (hata çubukları: tohumlar arası std). Ours+'ın \%15 sonrası düşüşü S3'ten kaynaklanmaktadır.}\label{fig:rob}
+\end{figure}
+\begin{table}[H]\centering\small
+\caption{Katkı C: tekil gürültü türlerinde SA.}\label{tab:c2t}
+\tbl{c2_types.tex}
+\end{table}

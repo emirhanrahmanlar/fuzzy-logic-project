@@ -10,3 +10,14 @@ Thumbs.db
 *.log
 # büyük ham veri setleri repoya eklenmez (README'de kaynak belirtilir)
 data/real/raw/
+
+# LaTeX ara dosyaları
+*.aux
+*.nav
+*.out
+*.snm
+*.toc
+*.vrb
+*.synctex.gz
+*.fls
+*.fdb_latexmk

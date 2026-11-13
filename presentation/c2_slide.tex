@@ -1,0 +1,12 @@
+\begin{columns}[T]
+\column{0.52\textwidth}
+\includegraphics[width=\linewidth]{fig_robustness.png}
+\column{0.46\textwidth}\small
+\begin{itemize}
+\item FCM / IT2EPFCM \%5 gürültüde bile çöküyor; FLICM \%25'te 0.69'a iniyor.
+\item \textbf{Ours+} \%10'a kadar en iyi (0.993).
+\item \%15 ve üzeri: \alert{Ours+ S3'te çöküyor} (SA $\approx$ 0.70, yakın gri seviyeler birleşiyor). S1/S2'de ise hâlâ en iyi.
+\item Neden: bilateral parametreleri \%10'da ayarlandı, yüksek gürültüde filtre yetersiz kalıyor.
+\item En kararlı yöntemler: \alert{FCM+MuGIF} (0.945) ve \alert{FLICM+MuGIF} (0.955), \%25'te.
+\end{itemize}
+\end{columns}

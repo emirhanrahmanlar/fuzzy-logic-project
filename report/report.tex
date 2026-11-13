@@ -1,0 +1,349 @@
+% Bulanık Mantık Dersi — Dönem Projesi Teknik Raporu
+% Derleme:  cd report && xelatex report.tex && xelatex report.tex
+\documentclass[10pt,a4paper]{article}
+\usepackage[a4paper,margin=2.1cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Termes}
+\usepackage{polyglossia}
+\setmainlanguage{turkish}
+\setotherlanguage{english}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{../results/figures/}}
+\newcommand{\tbl}[1]{\input{../results/tables/tex/#1}}
+\renewcommand{\arraystretch}{1.08}
+\setlength{\parskip}{2pt}
+
+\title{\textbf{Gürültülü Görüntü Bölütlemede Interval Type-2 Geliştirilmiş Olabilirlikçi Bulanık C-Ortalamalar:\\ Yeniden Gerçekleştirme, Bileşen Analizi ve Ön-Filtre Tabanlı Geliştirme}}
+\author{Emirhan Rahmanlar\\ \small Bulanık Mantık Dersi — Dönem Projesi Teknik Raporu}
+\date{Kasım 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Bu çalışmada Huang vd. \cite{huang2024} tarafından önerilen, mutually guided image filtering (MuGIF) ile ağırlıklı yerel bilgiyi interval type-2 (IT2) olabilirlikçi bulanık c-ortalamalar kümelemesiyle birleştiren gürültülü görüntü bölütleme algoritması (IT2-EPFCM-WLI) sıfırdan yeniden gerçekleştirilmiştir. Makalede verilmeyen parametreler ve denklemlerdeki tutarsızlıklar belgelenmiş, gerekçeli kararlarla giderilmiştir. Sentetik görüntülerde makalenin Tablo 3'ü 5 farklı gürültü tohumuyla yeniden üretilmiş; iki görüntüde makaleye çok yakın (SA 0.9985 / 0.9871; makalede 0.9982 / 0.9849) sonuç elde edilmiş, yöntem sıralaması üç görüntüde de korunmuştur. Özgün katkı olarak (i) bileşen bazlı ablation, (ii) aynı ön-filtrenin karşılaştırma yöntemlerine de verildiği adil karşılaştırma ve (iii) MuGIF yerine alternatif filtrelerin kullanımı incelenmiştir. Bulgular, kazancın büyük kısmının MuGIF ön-filtresi ile çekirdek tabanlı uzaklıktan geldiğini (SA 0.675 → 0.954), MuGIF verilen klasik FCM'in tam modeli üç kat daha kısa sürede yakaladığını göstermektedir. Ayarlama görüntüleri üzerinde sızıntısız seçilen bilateral filtreli varyant (Ours+), \%10 gürültüde test görüntülerinde ortalama SA'yı 0.962'den 0.993'e çıkarmış ve çalışma süresini \%43 azaltmıştır. Robustluk analizi ise Ours+'ın \%15 ve üzerindeki gürültüde, gri seviyeleri yakın görüntüde başarısız olduğunu, MuGIF ile ön-filtrelenmiş klasik yöntemlerin en kararlı yöntemler olduğunu göstermiştir.
+\end{abstract}
+
+%=====================================================================
+\section{Giriş}
+Görüntü bölütleme, bir görüntünün anlamlı ve homojen bölgelere ayrılmasıdır ve tıbbi görüntüleme, uzaktan algılama ve endüstriyel muayene gibi alanlarda temel bir adımdır. Bulanık c-ortalamalar (FCM) \cite{bezdek1984} her piksele her kümeye ait olma derecesi atayarak sınır piksellerindeki belirsizliği doğal biçimde modeller. Ancak FCM uzamsal bağlamı kullanmadığından gürültüye çok duyarlıdır. Bu sorunu aşmak için yerel bilgi \cite{krinidis2010,gong2013}, olabilirlik kuramı \cite{pal2005} ve interval type-2 bulanık kümeler \cite{hwang2007,ji2014} kullanan çok sayıda türev önerilmiştir.
+
+Referans makale \cite{huang2024}, bu üç yaklaşımı tek bir modelde birleştirir: MuGIF \cite{guo2020} ile filtrelenmiş görüntüyü hem uzaklık ölçüsüne hem de FLICM tarzı bir yerel bilgi faktörüne katar. Bunu dört bulanıklaştırıcılı bir IT2 olabilirlikçi FCM içine yerleştirir.
+
+\textbf{Projenin amacı ve kapsamı.}
+\begin{itemize}\setlength\itemsep{0pt}
+\item Yöntemi sıfırdan ve tekrar üretilebilir biçimde gerçekleştirmek.
+\item Makalenin temel deneylerini (Tablo 3 ve Tablo 1) yeniden üretip sonuçları karşılaştırmak.
+\item Makalede eksik kalan soruları kontrollü deneylerle yanıtlamak: Hangi bileşen ne kadar katkı sağlıyor? Karşılaştırma adil mi? Daha ucuz bir filtre aynı başarıyı verir mi?
+\end{itemize}
+Minimum yeniden gerçekleştirme kapsamı (MRR) şunlardır: MuGIF, IT2-EPFCM-WLI ve type-1 ara modeli, altı karşılaştırma yöntemi (FCM, PFCM, FLICM, IT2FCM, IT2PFCM, IT2EPFCM). Makaledeki DSFCM\_N, FSC\_LNML ve IT2PFCM\_SCFWCW her biri ayrı ve karmaşık birer yöntem olduğundan kapsam dışında bırakılmıştır.
+
+%=====================================================================
+\section{İlgili Çalışmalar}
+\textbf{Uzamsal bilgili FCM.} FCM\_S \cite{chen2004} ve türevleri komşuluk ortalamalarını amaç fonksiyonuna ekler. FLICM \cite{krinidis2010}, parametresiz bir bulanık faktör $G_{kj}$ ile komşu piksellerin üyeliklerini uzamsal mesafeye göre ağırlıklandırır. KWFLICM \cite{gong2013} bu faktöre gri seviye benzerliğini ve çekirdek metriğini ekler. Wei vd. \cite{wei2022} uyarlanır yerel varyans ve yerel olmayan bilgi ile bulanık altuzay kümelemesini birleştirmiştir.
+
+\textbf{Olabilirlikçi kümeleme.} PFCM \cite{pal2005}, FCM üyeliği ile PCM tipikliğini birlikte kullanır. Böylece FCM'in gürültü duyarlılığı ve PCM'in çakışan küme sorunu birlikte hafifletilir. Sotudian ve Zarandi \cite{sotudian2021}, PFCM'in zayıflıklarını gideren EPFCM'i ve onun IT2 sürümü IT2EPFCM'i önermiştir.
+
+\textbf{Interval type-2 kümeleme.} Hwang ve Rhee \cite{hwang2007} iki bulanıklaştırıcı ($m_1,m_2$) ile üyelik aralığı üreten IT2FCM'i tanımlamıştır. Ji vd. \cite{ji2014} bu fikri PFCM'e taşımıştır (IT2PFCM). Son yıllarda IT2 olabilirlikçi kümeleme yerel bilgiyle zenginleştirilmiştir:
+\begin{itemize}\setlength\itemsep{0pt}
+\item aralık değerli veri modeli \cite{wu2022ijar,zeng2022},
+\item yerel ve yerel olmayan bilgiyle çekirdek tabanlı IT2 olabilirlikçi kümeleme \cite{wu2023aes},
+\item çift uzaklık ve uyarlanır tip indirgeme \cite{wu2023eaai},
+\item uyarlanır uzamsal kısıt ve özellik ağırlıklandırma \cite{wei2023},
+\item Lambert-W tabanlı tipiklik ve derin komşuluk bilgisi \cite{wu2024vc},
+\item picture fuzzy kümelere genişletme \cite{wu2024dsp}.
+\end{itemize}
+Referans makale \cite{huang2024}, bu çizgide yer alır ve yerel bilgiyi kenar koruyan bir filtre (MuGIF) ile birleştiren ilk çalışmalardandır. Ortak bir eksik dikkat çekmektedir: Bu çalışmaların çoğu tek gürültü seviyesinde ve tek koşuyla raporlanmakta, bileşenlerin ayrı ayrı katkısı nadiren ölçülmektedir.
+
+%=====================================================================
+\section{Kuramsal Altyapı}
+\textbf{Bulanık küme ve üyelik.} Zadeh'in bulanık kümesi \cite{zadeh1965}, bir elemana $[0,1]$ aralığında üyelik derecesi atar. Bulanık kümelemede ``üyelik fonksiyonu'', pikselin küme merkezine uzaklığına bağlı parametrik bir fonksiyondur. FCM'de bu fonksiyon
+\begin{equation}
+u_{kj}=\Big[\textstyle\sum_{i=1}^{c}\big(D_{kj}/D_{ij}\big)^{1/(m-1)}\Big]^{-1},\qquad v_k=\frac{\sum_j u_{kj}^m x_j}{\sum_j u_{kj}^m}
+\label{eq:fcm}
+\end{equation}
+ile verilir. Burada $m>1$ bulanıklaştırıcıdır ve $\sum_k u_{kj}=1$ kısıtı vardır.
+
+\textbf{Olabilirlik (tipiklik).} PCM/PFCM'de tipiklik $\tau_{kj}$, toplam kısıtı olmadan pikselin kümeye ne kadar ``tipik'' olduğunu ölçer. Gürültü pikselleri tüm kümelere düşük tipiklik alır ve merkezleri daha az bozar \cite{pal2005}.
+
+\textbf{Type-2 ve interval type-2 bulanık kümeler.} Type-2 bulanık kümelerde üyelik derecesinin kendisi bulanıktır \cite{zadeh1975,mendel2002}. Interval type-2 durumunda her elemanın üyeliği bir aralıktır, $[\underline u,\overline u]$. Bu aralıkların oluşturduğu bölgeye belirsizlik ayak izi (footprint of uncertainty, FOU) denir \cite{mendel2006}. IT2FCM'de FOU, iki bulanıklaştırıcıyla hesaplanan üyeliklerin minimumu ve maksimumu olarak üretilir. Yani bulanıklaştırıcı seçimindeki belirsizlik açıkça modellenir \cite{hwang2007}.
+
+\textbf{Tip indirgeme ve durulaştırma.} IT2 küme merkezi, aralık ağırlıklı bir ortalamadır. Uç noktaları $[\underline v,\overline v]$ Karnik--Mendel (KM) ya da hızlandırılmış sürümü EKM \cite{wu2009ekm} ile bulunur. KM kuramına göre noktalar sıralandığında optimum tek bir geçiş noktası ile elde edilir. Durulaştırma (defuzzification) için aralığın orta noktası alınır ve her piksel maksimum üyelikli kümeye atanır.
+
+\textbf{Kurallar ve çıkarım.} Bu çalışma Mamdani/Sugeno tipi kural tabanlı bir sistem değil, bir bulanık kümeleme yöntemidir. Yine de model iki örtük kural içerir:
+\begin{itemize}\setlength\itemsep{0pt}
+\item ``komşular $k$ kümesine aitse merkez piksel de $k$'ya yakındır'' kuralı, yerel faktör $G$ ile,
+\item ``piksel gürültülü görünüyorsa filtrelenmiş görüntüye daha çok güven'' kuralı, uyarlanır ağırlıklar $\alpha,\beta$ ile kodlanır.
+\end{itemize}
+
+%=====================================================================
+\section{Referans Yöntem (IT2-EPFCM-WLI)}
+\textbf{MuGIF (dynamic-only).} Filtrelenmiş görüntü
+\begin{equation}
+\zeta=\arg\min_I\;2\delta_t\sum_i\sum_{d\in\{h,v\}}\log|\nabla_d I_i|+\sigma_t\|I-I_0\|_2^2
+\end{equation}
+olarak elde edilir \cite{guo2020}. Logaritmik ceza küçük gradyanları (gürültü) güçlü, büyük gradyanları (kenarlar) zayıf cezalandırır.
+
+\textbf{Uyarlanır ağırlıklar ve non-Euclidean uzaklık.} $\Delta x'_j=h\exp(|x_j-\zeta_j|)$ olmak üzere $\alpha_j=1/\Delta x'_j$ ve $\beta_j=\Delta x'_j$ tanımlanır. Uzaklık
+\begin{equation}
+D^{\#}_{kj}=\alpha_j\big(1-K(x_j,v_k)\big)+\beta_j\big(1-K(\zeta_j,v_k)\big),\quad K(a,v)=e^{-(a-v)^2/\sigma^2}
+\end{equation}
+biçimindedir. Gürültülü piksellerde filtrelenmiş görüntünün ağırlığı artar. Gauss çekirdeği sınırlı olduğundan aykırı değerler merkezi orantısız çekemez.
+
+\textbf{Yerel bilgi faktörü ve olabilirlik ağırlığı.}
+\begin{equation}
+G^{\#}_{kj}=\sum_{r\in N_j,r\neq j}\frac{w_X w_\zeta}{1+sd_{rj}}(1-u_{kr})^{m}(1-\tau_{kr})^{\theta}D^{\#}_{kr},\qquad
+w_X=\sum_{i\neq j}e^{-a(x_i-x_j)^2},\qquad \omega_{kj}=\frac{1}{s_w}\sum_{r\in N_j}u_{kr}^m
+\end{equation}
+
+\textbf{Type-1 model ve güncellemeler.}
+\begin{equation}
+J=\sum_{k,j}\big(C_Fu_{kj}^m+C_P\tau_{kj}^\theta\big)\big(D^{\#}_{kj}+G^{\#}_{kj}\big)+\sum_k\gamma_k\sum_j\omega_{kj}\,\tau_{kj}^{1/\theta}\big[\ln\tau_{kj}^{1/\theta}-1\big]
+\end{equation}
+Üyelik, (\ref{eq:fcm}) ifadesinde $D$ yerine $D^{\#}+G^{\#}$ konarak elde edilir. Tipiklik Lambert-W fonksiyonu $W$ ile kapalı formda verilir \cite{corless1996}:
+\begin{equation}
+\tau_{kj}=\big(e^{-W(\psi)}\big)^{\theta/(\theta^2-1)},\qquad \psi=\frac{\theta^2(\theta^2-1)C_P(D^{\#}_{kj}+G^{\#}_{kj})}{\gamma_k\,\omega_{kj}}.
+\label{eq:tau}
+\end{equation}
+Merkezler, çekirdek ağırlıklı bir sabit nokta denklemiyle güncellenir.
+
+\textbf{IT2 genişletme.} $(m_1,\theta_1)$ ve $(m_2,\theta_2)$ ile iki üyelik ve iki tipiklik hesaplanır. Her biri için min/max alınarak $[\underline u,\overline u]$ ve $[\underline\tau,\overline\tau]$ aralıkları bulunur. Birleşik aralık $[\underline\varphi,\overline\varphi]$, $C_F u+C_P\tau$'nun dört kombinasyonunun min/max'ıdır. Merkez aralığı EKM ile, kesin merkez orta nokta olarak hesaplanır. Makalede $C_F=0.6$, $C_P=0.4$, $m_1=\theta_1=2$, $m_2=\theta_2=3$, $a=0.09$ kullanılmıştır.
+
+%=====================================================================
+\section{Yeniden Gerçekleştirme Metodolojisi}
+Tüm yöntemler Python/NumPy ile sıfırdan, vektörize biçimde yazılmıştır. Yazarlara ait resmi kod bulunmamaktadır.
+
+\textbf{Türetmelerin doğrulanması.} Lambert-W tipikliğinin (\ref{eq:tau}) tek değişkenli amaç fonksiyonunun gerçekten minimumu olduğu 2000 rastgele parametre setinde sayısal minimizasyonla doğrulanmıştır (en büyük fark $3\times10^{-8}$). Merkez sabit noktası da doğrudan minimizasyonla aynı sonucu vermiştir. Tip indirgeme, tüm geçiş noktalarının kümülatif toplamlarla taranmasıyla \emph{tam} olarak çözülmüştür. Sonucun iteratif KM ile özdeş olduğu birim testlerle gösterilmiştir.
+
+\textbf{Belirsizlikler ve kararlar.} Makalede yeniden üretilebilirliği etkileyen eksikler bulunmaktadır:
+\begin{itemize}\setlength\itemsep{0pt}
+\item \emph{Verilmeyen parametreler:} $\sigma_{1,2}$, $h$, pencere boyutu, MuGIF parametreleri ve ``\%p karışık gürültü'' tanımı.
+\item \emph{Denklem tutarsızlıkları:}
+  \begin{itemize}\setlength\itemsep{0pt}
+  \item $w_X$ tüm görüntü üzerinden yazılmış.
+  \item $G^{\#}$ içinde komşu indisi $r$ yerine $j$ kullanılmış.
+  \item EKM formülü çekirdek uzaklığıyla uyumsuz.
+  \item PSNR'nin ``segmente görüntüsü'' tanımsız.
+  \end{itemize}
+\end{itemize}
+Alınan kararlar şunlardır:
+\begin{itemize}\setlength\itemsep{0pt}
+\item 3×3 pencere kullanıldı.
+\item $\sigma$ için KWFLICM'deki veri güdümlü kural uygulandı \cite{gong2013}.
+\item $G^{\#}$'de FLICM ile tutarlı $u_{kr},\tau_{kr},D^{\#}_{kr}$ yorumu benimsendi.
+\item EKM, çekirdek merkez denklemindeki etkin örnekler üzerinde genelleştirildi. Öklid durumunda bu, makaledeki forma indirgenir.
+\item $\gamma_k$, modelin kullandığı uzaklıkla hesaplandı.
+\end{itemize}
+$w_X$ için dört yorum uygulanmış ve seçim pilot deneyle yapılmıştır. Komşulukla sınırlı literal toplam ([0,1] ölçeği) ortalama SA 0.978 ile açık ara en iyisi olmuştur. Çift bazlı yorumlar 0.80--0.90 aralığında kalmıştır.
+
+\textbf{Gürültü modeli ve kalibrasyon.} Karışık gürültü, MATLAB \texttt{imnoise} davranışı taklit edilerek tanımlanmıştır: Gauss (var $=p$), ardından speckle (Var $=p$), en son tuz-biber (yoğunluk $p$). Bu tanımla iki sınıflı S1'de piksel bazlı eşikleme SA $=0.867$ vermektedir. Makalede uzamsal bilgi kullanmayan IT2FCM için verilen değer 0.865'tir. Bu yakınlık, tanımın makaleyle uyumlu olduğuna dair güçlü bir kanıttır.
+
+\textbf{Sızıntı önleme.} Makalede verilmeyen tüm parametreler (MuGIF $\lambda=0.1$, $\epsilon=0.1$; $h=1.5$; $w_X$ yorumu) \emph{yalnızca} ayrı ayarlama görüntüleri (F1, F2) ve 100--101 tohumlarıyla seçilmiştir. Test deneylerinde S1--S3 ve 0--4 tohumları kullanılmıştır.
+
+%=====================================================================
+\section{Önerilen Geliştirme}
+Referans makalenin karşılaştırmasında önerilen yöntem MuGIF ön-filtresinden yararlanır, karşılaştırma yöntemlerinin hiçbiri yararlanmaz. Ayrıca bileşenlerin katkısı ayrı ayrı ölçülmemiştir. Bu nedenle kazancın kümeleme modelinden mi yoksa yalnızca filtreden mi geldiği belirsizdir. MuGIF, her iterasyonda seyrek bir doğrusal sistem çözdüğü için yöntemin en pahalı parçalarından biridir. Makale de yüksek hesaplama maliyetini temel sınırlılık olarak kabul etmektedir \cite{huang2024}. Bu gözlemlerden üç katkı türetilmiştir:
+\begin{enumerate}\setlength\itemsep{0pt}
+\item \textbf{(A) Bileşen bazlı ablation.} IT2EPFCM'den başlanarak sırayla $D^{\#}$ (MuGIF + çekirdek), $G^{\#}$ ($w=1$), $w_Xw_\zeta$ ve $\omega$ eklenir. Tam modelin type-1 sürümüyle de karşılaştırılır.
+\item \textbf{(B) Adil karşılaştırma ve filtre değişimi.} Karşılaştırma yöntemlerine \emph{aynı} MuGIF çıktısı girdi olarak verilir. Önerilen modelde MuGIF yerine guided \cite{he2013}, bilateral \cite{tomasi1998}, non-local means \cite{buades2005} ve medyan filtreler denenir. Tüm filtrelerin parametreleri MuGIF ile aynı protokolle ayarlanmıştır: ayarlama görüntülerinde gürültüsüz görüntüye PSNR ölçütü. İyileştirilmiş varyant, test verisine bakılmadan ayarlama görüntülerinde seçilmiştir. Kazanan, bilateral filtreli tam model \textbf{Ours+} olmuştur.
+\item \textbf{(C) Robustluk analizi.} \%0--25 arası karışık gürültü ve tekil gürültü türleri, çoklu tohum ile incelenir.
+\end{enumerate}
+Başarı ölçütü, yöntem farkının tohumlar arası standart sapmadan büyük olmasıdır. Çalışma süresi ayrıca raporlanır.
+
+%=====================================================================
+\section{Deney Düzeni}
+\textbf{Veri.} Makalenin sentetik görüntüleri yayımlanmadığından benzer yapıda 256×256 görüntüler üretilmiştir:
+\begin{itemize}\setlength\itemsep{0pt}
+\item S1: 2 sınıf, 0/1.
+\item S2: 3 sınıf, 0/0.45/1.
+\item S3: 3 sınıf, 0/0.35/0.65.
+\end{itemize}
+Gri seviyeler makalenin Fig.~3'ündeki orijinal görüntülerden histogramla ölçülmüştür. Gerçek görüntü olarak scikit-image ile gelen camera, coins, moon ve GT'li Shepp--Logan phantom kullanılmıştır. BSDS500/AID/MR veri setlerine bu çalışma ortamından erişilememiştir.
+
+\textbf{Metrikler.} SA, NMI, makro Precision ve makro Jaccard, Macar algoritmasıyla etiket eşleme sonrası hesaplanmıştır. EI, gürültüsüz görüntü üzerinde doğal logaritmayla hesaplanmıştır. PSNR için her segment, gürültüsüz görüntünün o segmentteki ortalamasıyla doldurulmuştur. Bu PSNR tanımı makaleninkinden farklıdır; yalnızca yöntem sıralamaları karşılaştırılmalıdır.
+
+\textbf{Parametreler ve ortam.} Tüm IT2 yöntemlerde $m_1=\theta_1=2$, $m_2=\theta_2=3$, $C_F=0.6$, $C_P=0.4$ kullanılmıştır. FCM, FLICM ve PFCM'de $m=2$ alınmıştır. Durma ölçütü $\max_k|\Delta v_k|<10^{-5}$'tir. Ortam: Python 3.13, NumPy, SciPy, scikit-image, OpenCV, scikit-learn; 2 çekirdekli CPU, GPU kullanılmamıştır. Gürültü tohumları sabittir ve FCM başlangıcı deterministiktir (gri seviye kantilleri). Sentetik deneyler 5, gerçek görüntü ve robustluk deneyleri 3 tohumla tekrarlanmıştır.
+
+%=====================================================================
+\section{Sonuçlar}
+\subsection{Reprodüksiyon: Tablo 3 (E1)}
+Tablo~\ref{tab:e1} bizim sonuçlarımızı makaledeki değerlerle karşılaştırır. Görsel örnekler Şekil~\ref{fig:e1}'de verilmiştir.
+\begin{itemize}\setlength\itemsep{0pt}
+\item \textbf{S1:} Tüm yöntemler makaleye çok yakındır. Ours 0.9985 (makale 0.9982), FLICM 0.9959 (0.9969), IT2FCM 0.8723 (0.8653).
+\item \textbf{S2:} Ours 0.9871'dir (makale 0.9849).
+\item \textbf{S3:} Tüm yöntemler makaleden belirgin biçimde düşüktür. Uzamsal bilgi kullanmayan yöntemler bile 0.79 yerine yaklaşık 0.56 almaktadır. Bu, bizim S3 görüntümüzün aynı gürültü altında makaledekinden daha zor olduğunu gösterir.
+\end{itemize}
+Yöntem sıralaması (Ours $>$ FLICM $>$ uzamsal bilgisiz yöntemler) üç görüntüde de makaleyle aynıdır.
+
+\begin{table}[H]\centering\small
+\caption{E1: \%10 karışık gürültüde SA ve NMI. Değerler 5 tohumun ortalamasıdır; parantez içindekiler makalenin Tablo 3'ündeki değerlerdir.}
+\label{tab:e1}\resizebox{\linewidth}{!}{\tbl{e1_table3.tex}}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{e1_segmentations.png}
+\caption{E1 segmentasyon sonuçları (tohum 0). Ours, S3'te açık gri elipsi koyu gri bölgeyle kısmen karıştırmaktadır. Makale de gri seviye geçişlerinde bu zayıflığı kabul etmektedir.}
+\label{fig:e1}
+\end{figure}
+
+\subsection{Reprodüksiyon: $\omega$ ve Type-1/Type-2 (E2, Tablo 1)}
+Makale, $\omega$ faktörünün ve IT2'nin sonucu iyileştirdiğini, en iyi sonucun (f) yapılandırmasında olduğunu bildirmektedir. Bizim sonuçlarımızda (Tablo~\ref{tab:e2}) F1'de (f) yapılandırması gerçekten en iyisidir ve NMI'da $\omega$ belirgin fark yaratır (0.9925 → 0.9981). Ancak F2 ve S3'te dört yapılandırma arasındaki SA farkları $10^{-3}$'ün altındadır ve tohumlar arası std ile aynı mertebededir. Dolayısıyla iddianın yönü tekrarlanmakta, fakat etki büyüklüğü pratikte ihmal edilebilir düzeydedir.
+
+\begin{table}[H]\centering\small
+\caption{E2: \%5 karışık gürültüde $\omega$ ve Type-1/Type-2 etkisi (5 tohum, ortalama $\pm$ std).}
+\label{tab:e2}\resizebox{\linewidth}{!}{\tbl{e2_omega.tex}}
+\end{table}
+
+\subsection{Katkı A: Bileşen Analizi}
+Ablation sonuçları Tablo~\ref{tab:abl} ve Şekil~\ref{fig:abl}'de verilmiştir.
+\begin{itemize}\setlength\itemsep{0pt}
+\item En büyük kazanç MuGIF tabanlı çekirdek uzaklığından gelir: ortalama SA 0.675 → 0.954.
+\item Yerel faktör $G^{\#}$ özellikle S3'te önemli bir katkı sağlar ve ortalamayı 0.986'ya çıkarır.
+\item $w_Xw_\zeta$ ve $\omega$ eklenince S1/S2'de çok küçük bir artış olur, ancak S3'te SA düşer (0.978 → 0.954 → 0.901) ve varyans büyür. Seçilen $w_X$ yorumunda $w_Xw_\zeta\approx64$ katsayısı uzamsal düzenlileştirmeyi çok güçlendirir. Bu da birbirine yakın gri seviyeli bölgelerin birleşmesine yol açar.
+\item Ayarlama görüntüsü F2'de (4 sınıf) ise tersi gözlenmiştir: bu bileşenler kapatıldığında SA 0.960'tan 0.790'a düşmektedir. Yani bu bileşenlerin etkisi veriye bağlıdır.
+\item Type-1 ve Type-2 sürümler aynı doğruluğu vermektedir. Type-1 sürüm \%36 daha hızlıdır.
+\end{itemize}
+
+\begin{table}[H]\centering\small
+\caption{Katkı A: bileşen zinciri (\%10 gürültü, 5 tohum).}\label{tab:abl}
+\resizebox{0.92\linewidth}{!}{\tbl{c1_ablation.tex}}
+\end{table}
+\begin{figure}[H]\centering
+\includegraphics[width=0.72\linewidth]{fig_ablation.png}
+\caption{Ablation zinciri boyunca SA. Kazancın çoğu ilk adımdan (MuGIF + çekirdek uzaklığı) gelmektedir.}\label{fig:abl}
+\end{figure}
+
+\subsection{Katkı B: Adil Karşılaştırma ve Filtre Değişimi}
+Tablo~\ref{tab:fair}, karşılaştırma yöntemlerine aynı MuGIF çıktısı verildiğinde tablonun nasıl değiştiğini göstermektedir:
+\begin{itemize}\setlength\itemsep{0pt}
+\item Klasik FCM'in ortalama SA'sı 0.677'den 0.989'a çıkar. Bu, tam modeli (0.962) geçer ve 2.9 s ile yaklaşık üç kat hızlıdır.
+\item FLICM+MuGIF 0.984'e ulaşır.
+\end{itemize}
+Yani makalenin raporladığı üstünlüğün büyük bölümü kümeleme modelinden değil, ön-filtreden kaynaklanmaktadır.
+
+Filtre değişimi deneyinde (Tablo~\ref{tab:filt}) bilateral (0.993) ve guided (0.989) filtreler MuGIF'ten (0.962) daha iyi sonuç vermiştir. Bilateral filtreli Ours+, süreyi 8.32 s'den 4.73 s'ye indirmiştir (\%43 azalma). Ours+ test verisine bakılmadan seçildiği için bu iyileşme iyimser bir seçim yanlılığı içermez. Şekil~\ref{fig:time} doğruluk--süre ödünleşimini özetler.
+
+\begin{table}[H]\centering\small
+\caption{Katkı B2: adil ön-filtreleme (baseline'lara aynı MuGIF çıktısı verilmiştir; filtre süresi dahildir).}\label{tab:fair}
+\resizebox{0.92\linewidth}{!}{\tbl{c1_fair.tex}}
+\end{table}
+\begin{table}[H]\centering\small
+\caption{Katkı B1: önerilen modelde $\zeta$'yı üreten filtrenin değiştirilmesi.}\label{tab:filt}
+\resizebox{0.92\linewidth}{!}{\tbl{c1_filters.tex}}
+\end{table}
+\begin{figure}[H]\centering
+\includegraphics[width=0.7\linewidth]{fig_sa_vs_time.png}
+\caption{Doğruluk--süre ödünleşimi (S1--S3, 5 tohum ortalaması). Sol üst köşe en iyi bölgedir.}\label{fig:time}
+\end{figure}
+
+\subsection{Katkı C: Gürültü Robustluğu}
+\input{c2_section.tex}
+
+\subsection{Gerçek Görüntüler (E4)}
+Tablo~\ref{tab:e4} ve Şekil~\ref{fig:e4} gerçek görüntü sonuçlarını göstermektedir.
+\begin{itemize}\setlength\itemsep{0pt}
+\item Uzamsal bilgi kullanmayan yöntemler tüm görüntülerde gürültüyle doludur.
+\item Ours ve FLICM+MuGIF benzer PSNR değerlerine ulaşır. Phantom'da SA sırasıyla 0.915 ve 0.912'dir.
+\item Ours, moon görüntüsünde belirgin biçimde en düşük EI'ya sahiptir.
+\item Coins'teki aydınlatma eğimi ve phantom'daki ince beyaz halka, makalenin de kabul ettiği gri seviye geçişi zayıflığını görsel olarak doğrulamaktadır.
+\end{itemize}
+
+\begin{table}[H]\centering\small
+\caption{E4: gerçek görüntüler (3 tohum ortalaması; PSNR/SA'da yüksek, EI'da düşük değer daha iyidir).}\label{tab:e4}
+\resizebox{\linewidth}{!}{\tbl{e4_real.tex}}
+\end{table}
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{e4_real.png}
+\caption{Gerçek görüntülerde segmentasyon (camera, coins, moon: \%10 gürültü; phantom: \%5).}\label{fig:e4}
+\end{figure}
+
+%=====================================================================
+\section{Tartışma}
+\textbf{Reprodüksiyon başarısı.} Yöntemin yapısı ve makalenin nitel iddiası yeniden üretilmiştir: Ours, uzamsal bilgi kullanmayan IT2 yöntemlerini ve FLICM'i her görüntüde geçmektedir. S1 ve S2'deki sayısal yakınlık, belirsiz noktalardaki kararlarımızın (özellikle gürültü tanımı ve $w_X$ yorumu) makaleyle uyumlu olduğunu düşündürmektedir.
+
+S3'teki fark ise görüntü farkıyla açıklanabilir. Uzamsal bilgi kullanmayan yöntemler bile makaledekinden 0.23 daha düşük SA almaktadır. Bu, aynı gürültü altında bizim S3'ün daha zor olduğunu gösterir.
+
+\textbf{Kazancın kaynağı.} Ablation ve adil karşılaştırma aynı sonuca işaret etmektedir: Gürültü bastırmanın büyük kısmını ön-filtre yapmaktadır. Gürültü pikselleri $|x-\zeta|$'nin büyüdüğü yerlerde $\beta$ üzerinden filtrelenmiş görüntüye yönlendirilir. Filtrelenmiş görüntü yeterince temizse, modelin geri kalanı (IT2, $\omega$, $w_X$) yalnızca marjinal katkı sağlar. Bu bulgu makalenin yöntemini geçersiz kılmaz. Ancak raporlanan üstünlüğün önemli bir kısmının adil olmayan karşılaştırma düzeninden kaynaklandığını gösterir.
+
+\textbf{Neden bilateral MuGIF'ten iyi?} MuGIF'in logaritmik cezası büyük gradyanları korur. Tuz-biber gürültüsü de büyük gradyan ürettiğinden kısmen ``kenar'' gibi korunur. Bilateral filtre ise gri seviye farkı büyük komşulara düşük ağırlık verir. Bunun sonucunda dürtü gürültüsünü ortalamaya katmadan yumuşatır. Aynı zamanda tek geçişli ve doğrusal sistem çözmediği için çok daha hızlıdır.
+
+\textbf{Type-2'nin katkısı.} Bu deney düzeninde Type-2 sürüm, type-1 sürüme kıyasla ölçülebilir bir doğruluk farkı yaratmamış, buna karşın süreyi yaklaşık \%55 artırmıştır. Bunun olası bir nedeni şudur: $m_1=2$ ile $m_2=3$ arasındaki FOU, güçlü uzamsal düzenlileştirme altında karar sınırını değiştirecek kadar geniş değildir.
+
+%=====================================================================
+\section{Sınırlılıklar}
+\begin{itemize}\setlength\itemsep{0pt}
+\item \textbf{Görüntüler:} Makalenin sentetik görüntüleri birebir aynı değildir. Gerçek görüntü deneyleri BSDS500/AID/MR yerine scikit-image örnekleriyle sınırlı kalmıştır.
+\item \textbf{Parametreler:} Makalede verilmeyen parametreler ve gürültü tanımı bizim kararlarımızdır. Farklı seçimler sonuçları değiştirebilir. Özellikle $w_X$ yorumu sonucu güçlü biçimde etkilemektedir.
+\item \textbf{Kapsam:} Üç karşılaştırma yöntemi (DSFCM\_N, FSC\_LNML, IT2PFCM\_SCFWCW) uygulanmamıştır. IT2EPFCM'in özgün makalesine erişilemediği için bu yöntem referans makalenin formalizmiyle (Lambert-W tipiklik, Öklid uzaklığı) gerçekleştirilmiştir.
+\item \textbf{Metrikler:} PSNR tanımı makaleden farklıdır. Mutlak PSNR değerleri karşılaştırılamaz.
+\item \textbf{Filtre ayarı:} Filtre parametreleri PSNR ölçütüyle ve sınırlı bir ızgarada ayarlanmıştır. Bilateral ve medyan için en iyi değerler ızgaranın sınırındadır; daha geniş bir arama sonucu iyileştirebilir.
+\item \textbf{Ours+ genellemesi:} Filtre parametreleri tek bir gürültü seviyesinde (\%10) ayarlanmıştır; Ours+ daha yüksek gürültüde S3'te başarısız olmaktadır.
+\item \textbf{İstatistik:} Tohum sayısı (3--5) sınırlıdır ve istatistiksel anlamlılık testi yapılmamıştır.
+\item \textbf{Süre:} Ölçülen süreler tek bir makineye özgüdür.
+\end{itemize}
+
+%=====================================================================
+\section{Sonuç}
+IT2-EPFCM-WLI tam olarak yeniden gerçekleştirilmiş, makalenin temel deneyi iki görüntüde makaleye çok yakın biçimde üretilmiş ve yöntem sıralaması doğrulanmıştır. Bileşen analizi ve adil karşılaştırma, başarının büyük ölçüde kenar koruyan ön-filtreden kaynaklandığını göstermiştir. Bu gözlemden hareketle, ayarlama görüntüleri üzerinde sızıntısız seçilen bilateral filtreli Ours+ varyantı, ayarlandığı gürültü seviyesinde (\%10) hem daha doğru hem de belirgin biçimde daha hızlı bulunmuştur. Ancak yüksek gürültüde yakın gri seviyeli sınıfları ayıramamaktadır. Bu da filtre parametrelerinin gürültü seviyesine bağlı olduğunu göstermektedir. Gürültü seviyesinden bağımsız en kararlı sonucu MuGIF ile ön-filtrelenmiş klasik yöntemler vermiştir.
+
+\textbf{Gelecek çalışmalar:}
+\begin{itemize}\setlength\itemsep{0pt}
+\item $w_Xw_\zeta$ katsayısının görüntüye göre uyarlanır biçimde ölçeklenmesi,
+\item filtre parametrelerinin tahmin edilen gürültü seviyesine göre uyarlanması (Ours+'ın yüksek gürültü zayıflığı için),
+\item bulanıklaştırıcıların ($m_2$, $\theta_2$) veri güdümlü seçimi,
+\item yöntemin renkli ve gerçek GT'li veri setlerinde (BSDS500) değerlendirilmesi.
+\end{itemize}
+
+\section*{Kod ve Veri Erişilebilirliği}
+Tüm kod, deney betikleri, ham sonuç tabloları ve şekiller projenin GitHub deposundadır. README'deki adımlarla tüm tablolar yeniden üretilebilir.
+
+\section*{Generative AI Usage Disclosure}
+Bu projede üretken yapay zekâ aracı (Anthropic Claude) şu amaçlarla yardımcı olarak kullanılmıştır:
+\begin{itemize}\setlength\itemsep{0pt}
+\item kod geliştirme ve hata ayıklama,
+\item makaledeki denklemlerin incelenmesi ve türetmelerin sayısal doğrulanması,
+\item deney betiklerinin yazımı,
+\item literatür künyelerinin aranması,
+\item rapor metninin düzenlenmesi.
+\end{itemize}
+Kaynakçadaki tüm künyeler yayıncı, DOI veya dblp kayıtları üzerinden doğrulanmıştır. Raporlanan tüm sayılar depodaki betiklerle üretilmiş gerçek deney çıktılarıdır. Kod ve sonuçlar öğrenci tarafından incelenmiş ve doğrulanmıştır.
+
+%=====================================================================
+\begin{thebibliography}{99}\small\setlength\itemsep{1pt}
+\bibitem{huang2024} C. Huang, H. Lei, Y. Chen, J. Cai, X. Qin, J. Peng, L. Zhou, and L. Zheng, ``Interval type-2 enhanced possibilistic fuzzy C-means noisy image segmentation algorithm amalgamating weighted local information,'' \emph{Eng. Appl. Artif. Intell.}, vol. 137, Art. no. 109135, 2024, doi: 10.1016/j.engappai.2024.109135.
+\bibitem{zadeh1965} L. A. Zadeh, ``Fuzzy sets,'' \emph{Inf. Control}, vol. 8, no. 3, pp. 338--353, 1965.
+\bibitem{zadeh1975} L. A. Zadeh, ``The concept of a linguistic variable and its application to approximate reasoning—I,'' \emph{Inf. Sci.}, vol. 8, no. 3, pp. 199--249, 1975.
+\bibitem{mendel2002} J. M. Mendel and R. I. John, ``Type-2 fuzzy sets made simple,'' \emph{IEEE Trans. Fuzzy Syst.}, vol. 10, no. 2, pp. 117--127, 2002, doi: 10.1109/91.995115.
+\bibitem{mendel2006} J. M. Mendel, R. I. John, and F. Liu, ``Interval type-2 fuzzy logic systems made simple,'' \emph{IEEE Trans. Fuzzy Syst.}, vol. 14, no. 6, pp. 808--821, 2006, doi: 10.1109/TFUZZ.2006.879986.
+\bibitem{wu2009ekm} D. Wu and J. M. Mendel, ``Enhanced Karnik--Mendel algorithms,'' \emph{IEEE Trans. Fuzzy Syst.}, vol. 17, no. 4, pp. 923--934, 2009, doi: 10.1109/TFUZZ.2008.924329.
+\bibitem{bezdek1984} J. C. Bezdek, R. Ehrlich, and W. Full, ``FCM: The fuzzy c-means clustering algorithm,'' \emph{Comput. Geosci.}, vol. 10, no. 2--3, pp. 191--203, 1984, doi: 10.1016/0098-3004(84)90020-7.
+\bibitem{pal2005} N. R. Pal, K. Pal, J. M. Keller, and J. C. Bezdek, ``A possibilistic fuzzy c-means clustering algorithm,'' \emph{IEEE Trans. Fuzzy Syst.}, vol. 13, no. 4, pp. 517--530, 2005, doi: 10.1109/TFUZZ.2004.840099.
+\bibitem{hwang2007} C. Hwang and F. C.-H. Rhee, ``Uncertain fuzzy clustering: Interval type-2 fuzzy approach to C-means,'' \emph{IEEE Trans. Fuzzy Syst.}, vol. 15, no. 1, pp. 107--120, 2007, doi: 10.1109/TFUZZ.2006.889763.
+\bibitem{ji2014} Z. Ji, Y. Xia, Q. Sun, and G. Cao, ``Interval-valued possibilistic fuzzy C-means clustering algorithm,'' \emph{Fuzzy Sets Syst.}, vol. 253, pp. 138--156, 2014, doi: 10.1016/j.fss.2013.12.011.
+\bibitem{sotudian2021} S. Sotudian and M. H. Fazel Zarandi, ``Interval type-2 enhanced possibilistic fuzzy C-means clustering for gene expression data analysis,'' arXiv:2101.00304, 2021.
+\bibitem{corless1996} R. M. Corless, G. H. Gonnet, D. E. G. Hare, D. J. Jeffrey, and D. E. Knuth, ``On the Lambert W function,'' \emph{Adv. Comput. Math.}, vol. 5, pp. 329--359, 1996, doi: 10.1007/BF02124750.
+\bibitem{krinidis2010} S. Krinidis and V. Chatzis, ``A robust fuzzy local information C-means clustering algorithm,'' \emph{IEEE Trans. Image Process.}, vol. 19, no. 5, pp. 1328--1337, 2010, doi: 10.1109/TIP.2010.2040763.
+\bibitem{gong2013} M. Gong, Y. Liang, J. Shi, W. Ma, and J. Ma, ``Fuzzy C-means clustering with local information and kernel metric for image segmentation,'' \emph{IEEE Trans. Image Process.}, vol. 22, no. 2, pp. 573--584, 2013, doi: 10.1109/TIP.2012.2219547.
+\bibitem{chen2004} S. Chen and D. Zhang, ``Robust image segmentation using FCM with spatial constraints based on new kernel-induced distance measure,'' \emph{IEEE Trans. Syst., Man, Cybern. B}, vol. 34, no. 4, pp. 1907--1916, 2004, doi: 10.1109/TSMCB.2004.831165.
+\bibitem{wei2022} T. Wei, X. Wang, X. Li, and S. Zhu, ``Fuzzy subspace clustering noisy image segmentation algorithm with adaptive local variance \& non-local information and mean membership linking,'' \emph{Eng. Appl. Artif. Intell.}, vol. 110, Art. no. 104672, 2022, doi: 10.1016/j.engappai.2022.104672.
+\bibitem{wu2022ijar} C. Wu and X. Guo, ``A novel interval-valued data driven type-2 possibilistic local information c-means clustering for land cover classification,'' \emph{Int. J. Approx. Reason.}, vol. 148, pp. 80--116, 2022, doi: 10.1016/j.ijar.2022.05.007.
+\bibitem{zeng2022} W. Zeng, Y. Liu, H. Cui, R. Ma, and Z. Xu, ``Interval possibilistic C-means algorithm and its application in image segmentation,'' \emph{Inf. Sci.}, vol. 612, pp. 465--480, 2022, doi: 10.1016/j.ins.2022.08.082.
+\bibitem{wu2023aes} C. Wu and S. Peng, ``Robust interval type-2 kernel-based possibilistic fuzzy clustering algorithm incorporating local and non-local information,'' \emph{Adv. Eng. Softw.}, vol. 176, Art. no. 103377, 2023.
+\bibitem{wu2023eaai} C. Wu and X. Guo, ``Adaptive enhanced interval type-2 possibilistic fuzzy local information clustering with dual-distance for land cover classification,'' \emph{Eng. Appl. Artif. Intell.}, vol. 119, Art. no. 105806, 2023, doi: 10.1016/j.engappai.2022.105806.
+\bibitem{wei2023} T. Wei, X. Wang, J. Wu, and S. Zhu, ``Interval type-2 possibilistic fuzzy clustering noisy image segmentation algorithm with adaptive spatial constraints and local feature weighting \& clustering weighting,'' \emph{Int. J. Approx. Reason.}, vol. 157, pp. 1--32, 2023.
+\bibitem{wu2024vc} C. Wu, S. Peng, and X. Zhang, ``Robust interval type-2 kernel-based possibilistic fuzzy deep local information clustering driven by Lambert-W function,'' \emph{Vis. Comput.}, vol. 40, no. 3, pp. 2161--2201, 2024, doi: 10.1007/s00371-023-02910-1.
+\bibitem{wu2024dsp} C. Wu and T. Liu, ``Interval type-2 possibilistic picture C-means clustering incorporating local information for noisy image segmentation,'' \emph{Digit. Signal Process.}, vol. 149, Art. no. 104492, 2024, doi: 10.1016/j.dsp.2024.104492.
+\bibitem{guo2020} X. Guo, Y. Li, J. Ma, and H. Ling, ``Mutually guided image filtering,'' \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 42, no. 3, pp. 694--707, 2020, doi: 10.1109/TPAMI.2018.2883553.
+\bibitem{he2013} K. He, J. Sun, and X. Tang, ``Guided image filtering,'' \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 35, no. 6, pp. 1397--1409, 2013, doi: 10.1109/TPAMI.2012.213.
+\bibitem{tomasi1998} C. Tomasi and R. Manduchi, ``Bilateral filtering for gray and color images,'' in \emph{Proc. 6th Int. Conf. Comput. Vis.}, 1998, pp. 839--846.
+\bibitem{buades2005} A. Buades, B. Coll, and J.-M. Morel, ``A non-local algorithm for image denoising,'' in \emph{Proc. IEEE Conf. Comput. Vis. Pattern Recognit.}, 2005, vol. 2, pp. 60--65.
+\end{thebibliography}
+\end{document}

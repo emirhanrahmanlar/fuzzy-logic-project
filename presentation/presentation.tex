@@ -1,0 +1,320 @@
+% Derleme: cd presentation && xelatex presentation.tex && xelatex presentation.tex
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme[progressbar=frametitle,numbering=fraction]{metropolis}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{turkish}
+\usepackage{amsmath,amssymb,booktabs,tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes}
+\graphicspath{{../results/figures/}}
+\newcommand{\tbl}[1]{\input{../results/tables/tex/#1}}
+\definecolor{acc}{HTML}{2A78D6}
+\definecolor{acc2}{HTML}{EB6834}
+\setbeamercolor{alerted text}{fg=acc2}
+\title{Gürültülü Görüntü Bölütlemede\\ IT2 Geliştirilmiş Olabilirlikçi FCM}
+\subtitle{Yeniden gerçekleştirme · Bileşen analizi · Ön-filtre tabanlı geliştirme}
+\author{Emirhan Rahmanlar}
+\institute{Bulanık Mantık Dersi — Dönem Projesi}
+\date{Kasım 2026}
+
+\begin{document}
+\maketitle
+
+\begin{frame}{Akış}
+\begin{enumerate}\setlength\itemsep{3pt}
+\item Problem ve motivasyon
+\item Literatür ve kuramsal altyapı
+\item Referans yöntem: IT2-EPFCM-WLI
+\item Yeniden gerçekleştirme (belirsizlikler, kararlar)
+\item Reprodüksiyon sonuçları
+\item Özgün katkı: ablation · adil karşılaştırma · filtre değişimi · robustluk
+\item Tartışma, sınırlılıklar, canlı demo
+\end{enumerate}
+\end{frame}
+
+%---------------------------------------------------------------
+\section{Problem ve Motivasyon}
+\begin{frame}{Problem: gürültülü görüntü bölütleme}
+\begin{columns}[T]
+\column{0.52\textwidth}
+\begin{itemize}
+\item Her pikseli $c$ sınıftan birine atamak.
+\item Uygulama alanları: tıbbi görüntü (MR), uzaktan algılama, endüstriyel muayene.
+\item Gerçek görüntüler \alert{karışık gürültü} içerir: Gauss + speckle + tuz-biber.
+\item \textbf{Neden bulanık mantık?}
+  \begin{itemize}
+  \item Sınır pikselleri doğası gereği belirsizdir; yumuşak üyelik bu belirsizliği modeller.
+  \item Type-2 ile ``üyeliğin kendisindeki belirsizlik'' de modellenir.
+  \end{itemize}
+\end{itemize}
+\column{0.46\textwidth}
+\includegraphics[height=0.78\textheight]{fig_problem.png}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Mevcut yöntemlerin sınırlılıkları}
+\centering\small
+\begin{tabular}{ll}
+\toprule
+Yöntem & Sorun \\
+\midrule
+FCM & Uzamsal bilgi yok, gürültüye çok duyarlı \\
+PCM / PFCM & Gürültüye dayanıklı tipiklik var, ama uzamsal bilgi yok \\
+IT2FCM / IT2PFCM & Üyelik belirsizliğini modeller, ama yüksek gürültüde başarısız \\
+FLICM & Yerel bilgi kullanır, ama yalnızca uzamsal mesafeye bakar; Öklid uzaklığı \\
+\bottomrule
+\end{tabular}
+\vspace{8pt}
+
+\alert{Huang vd. (EAAI, 2024):} kenar koruyan filtre (MuGIF) + ağırlıklı yerel bilgi + IT2 olabilirlikçi kümeleme
+\end{frame}
+
+%---------------------------------------------------------------
+\section{Literatür ve Kuram}
+\begin{frame}{Güncel literatür (2022–2024)}
+\small
+\begin{tabular}{p{4.6cm}p{6.6cm}l}
+\toprule
+Çalışma & Ana fikir & Yıl \\
+\midrule
+Wu \& Guo (IJAR) & Aralık değerli veri, IT2 olabilirlikçi yerel bilgi & 2022 \\
+Zeng vd. (Inf. Sci.) & Aralıklı PCM & 2022 \\
+Wu \& Peng (Adv. Eng. Softw.) & Çekirdekli IT2 PFCM, yerel + yerel olmayan bilgi & 2023 \\
+Wu \& Guo (EAAI) & Çift uzaklık, uyarlanır tip indirgeme & 2023 \\
+Wei vd. (IJAR) & Uyarlanır uzamsal kısıt, özellik ağırlıklandırma & 2023 \\
+Wu, Peng, Zhang (Vis. Comput.) & Lambert-W tipiklik, derin komşuluk & 2024 \\
+Wu \& Liu (DSP) & IT2 olabilirlikçi picture C-means & 2024 \\
+\textbf{Huang vd. (EAAI)} & \textbf{MuGIF + ağırlıklı yerel bilgi + IT2-EPFCM} & \textbf{2024} \\
+\bottomrule
+\end{tabular}
+\vspace{4pt}
+
+\alert{Ortak eksik:} tek gürültü seviyesi, tek koşu, bileşen katkısı ölçülmüyor.
+\end{frame}
+
+\begin{frame}{Kuramsal altyapı: bulanık mantık kavramlarının karşılıkları}
+\begin{columns}[T]
+\column{0.5\textwidth}\small
+\begin{itemize}
+\item \textbf{Üyelik:} $u_{kj}=\big[\sum_i (D_{kj}/D_{ij})^{1/(m-1)}\big]^{-1}$
+\item \textbf{Tipiklik} $\tau_{kj}$: toplam kısıtı yoktur; gürültü pikselleri tüm kümelerde düşük kalır.
+\item \textbf{IT2 FS:} $m_1{=}2$ ve $m_2{=}3$ ile iki üyelik hesaplanır; aralık $[\underline u,\overline u]$ belirsizlik ayak izini (FOU) oluşturur.
+\item \textbf{Tip indirgeme:} Karnik–Mendel / EKM ile merkez aralığı $[\underline v,\overline v]$.
+\item \textbf{Durulaştırma:} aralığın orta noktası, ardından argmax.
+\end{itemize}
+\column{0.48\textwidth}
+\begin{tikzpicture}[scale=0.95]
+\draw[->] (0,0)--(5,0) node[below]{\small $D_{kj}$};
+\draw[->] (0,0)--(0,3.2) node[left]{\small $u$};
+\fill[acc!25,domain=0.05:4.8,smooth,variable=\x] plot ({\x},{3/(1+(\x/1.5)^2)}) -- plot[domain=4.8:0.05] ({\x},{3/(1+(\x/1.5)^1)});
+\draw[acc,thick,domain=0.05:4.8,smooth] plot (\x,{3/(1+(\x/1.5)^2)});
+\draw[acc2,thick,domain=0.05:4.8,smooth] plot (\x,{3/(1+(\x/1.5)^1)});
+\node[acc] at (3.6,0.75) {\scriptsize $m_1$};
+\node[acc2] at (3.9,1.55) {\scriptsize $m_2$};
+\node at (2.3,2.6) {\scriptsize FOU};
+\end{tikzpicture}
+
+\scriptsize (Şematik: iki bulanıklaştırıcının ürettiği üyelik eğrileri ve aralarındaki FOU.)
+
+\scriptsize Kural tabanı yoktur. İki örtük kural vardır: ``komşular $k$'daysa piksel de $k$'dadır'' ($G$) ve ``gürültülüyse filtreye güven'' ($\alpha,\beta$).
+\end{columns}
+\end{frame}
+
+%---------------------------------------------------------------
+\section{Referans Yöntem}
+\begin{frame}{IT2-EPFCM-WLI: sistem mimarisi}
+\centering
+\begin{tikzpicture}[node distance=4mm and 6mm, box/.style={draw=acc,rounded corners,fill=acc!8,align=center,font=\scriptsize,minimum height=7mm}, >=Stealth]
+\node[box] (x) {Gürültülü\\görüntü $X$};
+\node[box,right=of x] (mg) {MuGIF\\$\zeta$};
+\node[box,right=of mg] (ab) {$\Delta x'=h\,e^{|x-\zeta|}$\\$\alpha=1/\Delta x',\ \beta=\Delta x'$};
+\node[box,below=of x] (fcm) {FCM ile\\başlangıç};
+\node[box,right=of fcm,xshift=2mm] (d) {$D^{\#}=\alpha(1{-}K_x)+\beta(1{-}K_\zeta)$};
+\node[box,right=of d] (g) {$G^{\#,1},G^{\#,2}$\\($w_Xw_\zeta$, komşular)};
+\node[box,below=of g] (u) {$[\underline u,\overline u]$, $\omega$\\$[\underline\tau,\overline\tau]$ (Lambert-W)};
+\node[box,left=of u] (phi) {$[\underline\varphi,\overline\varphi]$\\$=C_Fu+C_P\tau$};
+\node[box,left=of phi] (ekm) {EKM\\$v=(\underline v+\overline v)/2$};
+\node[box,below=of ekm] (out) {argmax $\varphi$\\$\Rightarrow$ segmentasyon};
+\draw[->] (x)--(mg); \draw[->] (mg)--(ab); \draw[->] (x)--(fcm);
+\draw[->] (fcm)--(d); \draw[->] (ab.south) |- (d.north east);
+\draw[->] (d)--(g); \draw[->] (g)--(u); \draw[->] (u)--(phi); \draw[->] (phi)--(ekm);
+\draw[->,dashed] (ekm.north) to[bend left=20] node[left,font=\scriptsize]{$\|\Delta v\|>\varepsilon$} (d.south west);
+\draw[->] (ekm)--(out);
+\end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Temel denklemler}
+\small
+\begin{align*}
+\zeta&=\arg\min_I 2\delta\textstyle\sum\log|\nabla I|+\sigma\|I-I_0\|^2 &&\text{(kenar koruyan filtre)}\\
+G^{\#}_{kj}&=\textstyle\sum_{r\in N_j}\frac{w_Xw_\zeta}{1+sd_{rj}}(1-u_{kr})^m(1-\tau_{kr})^\theta D^{\#}_{kr}&&\text{(yerel bilgi)}\\
+J&=\textstyle\sum(C_Fu^m+C_P\tau^\theta)(D^{\#}+G^{\#})+\sum\gamma_k\omega\,\tau^{1/\theta}[\ln\tau^{1/\theta}-1]&&\text{(amaç fonksiyonu)}\\
+\tau&=\big(e^{-W(\psi)}\big)^{\theta/(\theta^2-1)},\quad \psi=\tfrac{\theta^2(\theta^2-1)C_P(D^{\#}+G^{\#})}{\gamma_k\omega}&&\text{(Lambert-W)}
+\end{align*}
+\vspace{-4pt}
+\begin{itemize}\small
+\item Parametreler: $C_F{=}0.6$, $C_P{=}0.4$, $m_1{=}\theta_1{=}2$, $m_2{=}\theta_2{=}3$, $a{=}0.09$.
+\item \alert{Doğrulandı:} Lambert-W çözümü, 2000 rastgele denemede sayısal minimumla örtüşüyor (fark $<3{\cdot}10^{-8}$).
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------
+\section{Yeniden Gerçekleştirme}
+\begin{frame}{Makaledeki eksikler ve kararlarımız}
+\small
+\begin{tabular}{p{5.2cm}p{7.6cm}}
+\toprule
+Eksik / tutarsızlık & Kararımız \\
+\midrule
+$\sigma_{1,2}$, $h$, pencere, MuGIF parametreleri yok & Veri güdümlü $\sigma$ (KWFLICM); diğerleri ayrı \textbf{ayarlama görüntülerinde} seçildi \\
+``\%p karışık gürültü'' tanımsız & Gauss → speckle → tuz-biber (MATLAB \texttt{imnoise}); \alert{kalibrasyon: SA 0.867 vs makale 0.865} \\
+$w_X$ tüm görüntü üzerinden yazılmış & 4 yorum denendi; komşuluk içi literal toplam kazandı (SA 0.978 vs 0.80–0.90) \\
+$G^{\#}$'de indis hatası ($kj$, $kr$ olmalı) & FLICM ile tutarlı $u_{kr},\tau_{kr},D^{\#}_{kr}$ \\
+EKM Öklid formunda, uzaklık ise çekirdekli & Etkin örnek üzerinden genelleştirilmiş EKM \\
+PSNR'nin ``segmente görüntüsü'' tanımsız & Parça bazlı yeniden kurma; yalnızca sıralama karşılaştırılır \\
+\bottomrule
+\end{tabular}
+\vspace{3pt}
+
+\scriptsize Kod sıfırdan yazıldı (resmi kod yok) · 5 birim testi · sabit tohumlar · deterministik başlangıç
+\end{frame}
+
+%---------------------------------------------------------------
+\section{Reprodüksiyon Sonuçları}
+\begin{frame}{E1: Tablo 3'ün yeniden üretimi (\%10 karışık gürültü, 5 tohum)}
+\centering\scriptsize
+\resizebox{0.95\linewidth}{!}{\tbl{e1_table3.tex}}
+\vspace{4pt}
+\small
+\begin{itemize}
+\item S1 ve S2'de makaleye çok yakın sonuçlar; \alert{yöntem sıralaması üç görüntüde de aynı.}
+\item S3'te tüm yöntemler daha düşük; bizim S3 daha zor bir görüntü.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{E1: görsel karşılaştırma}
+\centering
+\includegraphics[width=\linewidth]{e1_segmentations.png}
+
+\small S3'te açık gri elips koyu griyle karışıyor. Makale de gri seviye geçişlerindeki bu zayıflığı kabul ediyor.
+\end{frame}
+
+\begin{frame}{E2: $\omega$ ve Type-1 / Type-2 (Tablo 1)}
+\centering\scriptsize
+\resizebox{0.95\linewidth}{!}{\tbl{e2_omega.tex}}
+\vspace{6pt}
+\small
+\begin{itemize}
+\item Makale: (f) yapılandırması, yani T2 ve $\omega$ birlikte, en iyisi. Biz de F1'de aynı yönü görüyoruz (NMI 0.9925 → 0.9981).
+\item Ancak F2 ve S3'te farklar $<10^{-3}$, std ile aynı mertebede: \alert{etki pratikte ihmal edilebilir.}
+\end{itemize}
+\end{frame}
+
+%---------------------------------------------------------------
+\section{Özgün Katkı}
+\begin{frame}{Katkının gerekçesi}
+\begin{itemize}
+\item Makalede \textbf{yalnızca önerilen yöntem} MuGIF ön-filtresini kullanıyor; karşılaştırılan yöntemler kullanmıyor.
+\item Hangi bileşenin ne kadar katkı sağladığı ölçülmemiş.
+\item MuGIF pahalı (seyrek doğrusal sistem); makale de maliyeti sınırlılık olarak kabul ediyor.
+\end{itemize}
+\vspace{6pt}
+\textbf{Katkılarımız}
+\begin{enumerate}
+\item[\textbf{A}] Bileşen bazlı ablation, T1 ve T2 karşılaştırması
+\item[\textbf{B}] Adil karşılaştırma (herkese aynı MuGIF) ve filtre değişimi
+\item[\textbf{C}] Gürültü robustluğu: \%0–25, tekil gürültü türleri, çoklu tohum
+\end{enumerate}
+\small Seçimler \alert{sızıntısız}: tüm ayarlar ayrı görüntülerde (F1/F2, tohum 100–101) yapıldı.
+\end{frame}
+
+\begin{frame}{A: bileşen analizi}
+\begin{columns}[T]
+\column{0.5\textwidth}
+\includegraphics[width=\linewidth]{fig_ablation.png}
+\column{0.5\textwidth}\small
+\begin{itemize}
+\item MuGIF + çekirdek uzaklığı: \alert{0.675 → 0.954}
+\item $G^{\#}$ ($w=1$): → 0.986
+\item $w_Xw_\zeta$ ve $\omega$: S3'te düşüş (→ 0.901). $w_Xw_\zeta\approx 64$ katsayısı aşırı düzleştirmeye yol açıyor.
+\item F2'de (4 sınıf) ise bu bileşenler gerekli: kapatılınca 0.960 → 0.790. Yani etkisi veriye bağlı.
+\item Type-1 ile Type-2 aynı doğruluğu veriyor; Type-1 \%36 daha hızlı.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{B: adil karşılaştırma ve filtre değişimi}
+\begin{columns}[T]
+\column{0.5\textwidth}\scriptsize
+\resizebox{\linewidth}{!}{\tbl{c1_fair.tex}}\\[4pt]
+\resizebox{\linewidth}{!}{\tbl{c1_filters.tex}}
+\column{0.5\textwidth}
+\includegraphics[width=\linewidth]{fig_sa_vs_time.png}
+\small
+\begin{itemize}
+\item \alert{FCM+MuGIF = 0.989}: tam modeli (0.962) 3 kat daha hızlı geçiyor.
+\item \textbf{Ours+ (bilateral):} SA 0.993, süre \%43 daha kısa.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{C: gürültü robustluğu}
+\input{c2_slide.tex}
+\end{frame}
+
+\begin{frame}{Gerçek görüntüler (E4)}
+\centering
+\includegraphics[width=0.92\linewidth]{e4_real.png}
+
+\small Ours $\approx$ FLICM+MuGIF (phantom SA 0.915 / 0.912); moon'da en düşük EI Ours'ta.
+\end{frame}
+
+%---------------------------------------------------------------
+\section{Tartışma ve Sonuç}
+\begin{frame}{Tartışma}
+\begin{itemize}
+\item \textbf{Kazancın kaynağı:} Gürültü bastırmanın çoğunu ön-filtre yapıyor. $\beta$ ağırlığı gürültülü pikselleri filtrelenmiş görüntüye yönlendiriyor.
+\item \textbf{Neden bilateral?} MuGIF'in log cezası büyük gradyanları korur ve tuz-biber gürültüsü de büyük gradyan üretir. Bilateral filtre ise gri seviye farkı büyük komşuları ağırlıktan düşürür; üstelik tek geçişlidir.
+\item \textbf{Type-2:} $m_1{=}2$ ile $m_2{=}3$ arasındaki FOU, güçlü uzamsal düzenlileştirme altında kararı değiştirmiyor.
+\item Makalenin iddiası \emph{yön olarak} doğru, ancak \alert{üstünlüğün büyük kısmı adil olmayan karşılaştırma düzeninden geliyor.}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Sınırlılıklar ve sonuç}
+\begin{columns}[T]
+\column{0.5\textwidth}\small
+\textbf{Sınırlılıklar}
+\begin{itemize}
+\item Sentetik görüntüler makaledekilerle birebir aynı değil; BSDS500'e erişilemedi.
+\item Parametreler ve gürültü tanımı bizim kararlarımız.
+\item 3 karşılaştırma yöntemi uygulanmadı.
+\item 3–5 tohum; anlamlılık testi yapılmadı.
+\end{itemize}
+\column{0.5\textwidth}\small
+\textbf{Sonuç}
+\begin{itemize}
+\item Yöntem tam olarak yeniden gerçekleştirildi; S1/S2 makaleyle örtüşüyor.
+\item Başarının kaynağı ön-filtre.
+\item \alert{Ours+:} \%10 gürültüde daha doğru ve \%43 daha hızlı; ancak yüksek gürültüde yakın sınıflarda zayıf.
+\item Gelecek çalışma: uyarlanır $w$ ölçekleme, $m_2/\theta_2$ seçimi, BSDS500.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Canlı demo}
+\small
+\begin{verbatim}
+python demo.py                                    # S2, %10 karışık gürültü
+python demo.py --image S3 --level 0.2 --seed 7
+python demo.py --image coins --c 2 --noise salt_pepper --level 0.15
+python demo.py --algs FCM FLICM Ours "Ours (bilateral)" --h 2.0 --cp 0.3
+python -m pytest -q                               # birim testleri
+\end{verbatim}
+\vspace{6pt}
+Kod, deneyler, ham sonuçlar: GitHub deposu (README'deki adımlarla tüm tablolar yeniden üretilebilir).
+\end{frame}
+
+\begin{frame}[standout]
+Teşekkürler — Sorular?
+\end{frame}
+\end{document}
