@@ -6,7 +6,7 @@ yapılar) taklit eden görüntüler üretilir. Görüntüler birebir aynı deği
 bu fark raporda sınırlılık olarak belirtilir.
 
     S1 : 2 sınıf  (Fig. 3 row1 benzeri: disk + çubuklar, siyah/beyaz)
-    S2 : 4 sınıf  (Fig. 3 row2 benzeri: çapraz bant, halka, ince yapılar)
+    S2 : 3 sınıf  (Fig. 3 row2 benzeri: çapraz bant, halka, ince yapılar)
     S3 : 3 sınıf  (Fig. 3 row3 benzeri: eğri sınırlar, yakın gri seviyeler)
     F1 : 2 sınıf  (Fig. 1 row1 benzeri: dikey bölünme)
     F2 : 4 sınıf  (Fig. 1 row2 benzeri: yarım disk, kemer, tam disk)
@@ -35,18 +35,19 @@ def s1(n=N):
 
 
 def s2(n=N):
+    """3 sınıf: siyah (0), gri (0.45), beyaz (1) — makaledeki gri seviyelerden ölçüldü."""
     y, x = _grid(n)
     gt = np.zeros((n, n), dtype=np.int64)
-    gt[x > 0.5 * n] = 1                                                   # sağ yarı koyu gri
+    gt[x > 0.5 * n] = 1                                                   # sağ yarı gri
     d = (x + y - n) / np.sqrt(2)
-    gt[np.abs(d + 0.05 * n) <= 0.06 * n] = 3                              # çapraz beyaz bant
+    gt[np.abs(d + 0.05 * n) <= 0.06 * n] = 2                              # çapraz beyaz bant
     r = np.sqrt((x - 0.62 * n) ** 2 + (y - 0.42 * n) ** 2)
-    gt[(r >= 0.17 * n) & (r <= 0.24 * n)] = 3                             # halka (Ø)
+    gt[(r >= 0.17 * n) & (r <= 0.24 * n)] = 2                             # halka (Ø)
     gt[(np.abs(x - 0.18 * n) <= 0.04 * n) & (y >= 0.25 * n) & (y <= 0.6 * n)] = 2  # "i" gövdesi
     gt[(x - 0.18 * n) ** 2 + (y - 0.15 * n) ** 2 <= (0.05 * n) ** 2] = 2  # "i" noktası
-    gt[(x - 0.2 * n) ** 2 + (y - 0.82 * n) ** 2 <= (0.07 * n) ** 2] = 3   # alt sol disk
+    gt[(x - 0.2 * n) ** 2 + (y - 0.82 * n) ** 2 <= (0.07 * n) ** 2] = 2   # alt sol disk
     gt[(x - 0.85 * n) ** 2 + (y - 0.85 * n) ** 2 <= (0.06 * n) ** 2] = 2  # alt sağ disk
-    levels = np.array([0.0, 0.33, 0.66, 1.0])
+    levels = np.array([0.0, 0.45, 1.0])
     return levels[gt], gt
 
 

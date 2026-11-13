@@ -1,0 +1,23 @@
+{
+  "mugif": {
+    "lam": 0.1,
+    "eps": 0.1
+  },
+  "guided": {
+    "radius": 4,
+    "eps": 0.3
+  },
+  "bilateral": {
+    "d": 13,
+    "sigma_color": 0.6,
+    "sigma_space": 4.0
+  },
+  "nlm": {
+    "h": 0.3,
+    "patch_size": 5,
+    "patch_distance": 6
+  },
+  "median": {
+    "size": 9
+  }
+}
