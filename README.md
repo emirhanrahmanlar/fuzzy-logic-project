@@ -8,7 +8,7 @@
 Interval Type-2 Enhanced Possibilistic Fuzzy C-Means Noisy Image Segmentation Algorithm Amalgamating Weighted Local Information — yeniden gerçekleştirme ve geliştirme.
 
 ## Student Information
-- **Ad Soyad:** _TODO_
+- **Ad Soyad:** Emirhan Rahmanlar
 - **Öğrenci No:** _TODO_
 - **Bölüm / Ders:** _TODO_ / Bulanık Mantık
 
