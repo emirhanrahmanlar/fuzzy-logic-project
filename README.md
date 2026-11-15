@@ -9,7 +9,7 @@ Gürültülü Görüntü Bölütlemede Interval Type-2 Geliştirilmiş Olabilirl
 
 ## Student Information
 - **Ad Soyad:** Emirhan Rahmanlar
-- **Öğrenci No:** _(doldurulacak)_
+- **Öğrenci No:** 1306230077
 - **Ders:** Bulanık Mantık — Dönem Projesi
 
 ## Original Paper
