@@ -33,6 +33,8 @@ def auto_bandwidth(img):
     """KWFLICM (Gong vd. 2013) tarzı veri güdümlü çekirdek genişliği:
     σ = std(||x_j − x̄||)."""
     d = np.abs(img - img.mean())
+    if d.size < 2:          # tek pikselde std tanımsız (testlerde 1×1 görüntü)
+        return 1.0
     return float(max(np.std(d, ddof=1), 1e-3))
 
 
